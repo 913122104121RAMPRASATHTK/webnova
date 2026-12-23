@@ -1,0 +1,4 @@
+body{font-family:Figtree,system-ui,sans-serif;color:#10213f}
+.navbar{background:#10213f}
+.btn-primary{--bs-btn-bg:#1f5fe0;--bs-btn-border-color:#1f5fe0}
+.photo{width:100%;aspect-ratio:1;object-fit:cover;background:#eef2f9;border-radius:8px}
