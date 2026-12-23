@@ -45,7 +45,7 @@ export default function Admin() {
         <td>{p.name}{!p.isActive && ' (inactive)'}</td><td>{rupees(p.sellingPrice)}</td>
         <td>{p.stockQuantity}{p.stockQuantity < 5 && <span className="badge text-bg-warning ms-2">Low</span>}</td>
         <td className="text-end"><button className="btn btn-sm btn-link" onClick={() => pick(p)}>Edit</button>
-          <button className="btn btn-sm btn-link text-danger" onClick={() => window.confirm(`Delete ${p.name}?`) && run(() => api.delete(`/products/${p._id}`))}>Delete</button></td></tr>)}
+          <button className="btn btn-sm btn-link text-danger" onClick={() => window.confirm(`Archive ${p.name}? It will no longer appear in the shop.`) && run(() => api.delete(`/products/${p._id}`))}>Archive</button></td></tr>)}
     </tbody></table></div>
     <h2 className="h5 mt-4">Orders</h2>
     {orders.map((o) => <div className="d-flex flex-wrap gap-2 align-items-center border-bottom py-2" key={o._id}>
