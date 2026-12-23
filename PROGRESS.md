@@ -10,7 +10,7 @@
 ## Status
 - Restore point: `28ee108` (`Initial WebNova code`).
 - Product management: phase complete; client build and server route syntax check passed. Atlas and Cloudinary CRUD/upload integration was not tested because no isolated test services were provided.
-- Customer and order flows: not yet validated.
+- Customer and order flows: existing signup/login, COD checkout, order history, and admin order actions reviewed; cart now blocks increases above its known stock. Database-backed API and order tests remain not tested.
 - README-listed future features: not yet built.
 - External integrations requiring credentials or test destination: not tested.
 - SPEC.md: not found under Documents; this plan uses README.md and existing code as provisional requirements.

@@ -12,8 +12,8 @@ export function Shop({ cart, setCart }) {
   const add = (p) => {
     const found = cart.find((i) => i.id === p._id);
     if ((found?.quantity || 0) >= p.stockQuantity) return;
-    setCart(found ? cart.map((i) => i.id === p._id ? { ...i, quantity: i.quantity + 1 } : i)
-      : [...cart, { id: p._id, name: p.name, price: p.sellingPrice, quantity: 1 }]);
+    setCart(found ? cart.map((i) => i.id === p._id ? { ...i, stockQuantity: p.stockQuantity, quantity: i.quantity + 1 } : i)
+      : [...cart, { id: p._id, name: p.name, price: p.sellingPrice, stockQuantity: p.stockQuantity, quantity: 1 }]);
   };
   return (<>
     <div className="row g-2 mb-4">
@@ -51,7 +51,7 @@ export function Cart({ cart, setCart, session }) {
     {cart.map((i) => <div className="d-flex align-items-center gap-2 border-bottom py-2" key={i.id}>
       <span className="me-auto">{i.name} ({rupees(i.price)})</span>
       <button className="btn btn-sm btn-outline-secondary" aria-label="Decrease" onClick={() => change(i.id, -1)}>−</button>{i.quantity}
-      <button className="btn btn-sm btn-outline-secondary" aria-label="Increase" onClick={() => change(i.id, 1)}>+</button>
+      <button className="btn btn-sm btn-outline-secondary" aria-label="Increase" disabled={i.stockQuantity !== undefined && i.quantity >= i.stockQuantity} onClick={() => change(i.id, 1)}>+</button>
       <button className="btn btn-sm btn-link text-danger" onClick={() => change(i.id, -i.quantity)}>Remove</button></div>)}
     <p className="h5 my-3">Total: {rupees(cart.reduce((s, i) => s + i.price * i.quantity, 0))}</p>
     {error && <div className="alert alert-danger">{error}</div>}
