@@ -15,6 +15,7 @@ function App() {
   const [productsLoading, setProductsLoading] = useState(true);
   const [productsError, setProductsError] = useState("");
   const [cart, setCart] = useState({});
+  const [productQuantities, setProductQuantities] = useState({});
   const [page, setPage] = useState("billing");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [transitioning, setTransitioning] = useState(false);
@@ -29,6 +30,13 @@ function App() {
   const [submitting, setSubmitting] = useState(false);
   const [savedOrder, setSavedOrder] = useState(null);
   const [requestId, setRequestId] = useState(makeRequestId);
+  const [notification, setNotification] = useState(null);
+
+  useEffect(() => {
+    if (!notification) return undefined;
+    const timer = window.setTimeout(() => setNotification(null), 4500);
+    return () => window.clearTimeout(timer);
+  }, [notification]);
 
   useEffect(() => {
     if (!mobileMenuOpen) return undefined;
@@ -65,7 +73,7 @@ function App() {
 
   const navigatePrimary = (target) => {
     setMobileMenuOpen(false);
-    if (transitioning || page === target) return;
+    if (transitioning || submitting || page === target) return;
     setPage(target);
     setTransitioning(true);
   };
@@ -105,6 +113,16 @@ function App() {
     });
   };
 
+  const adjustProductQuantity = (id, amount) => {
+    setProductQuantities((previous) => ({ ...previous, [id]: Math.max(1, (previous[id] || 1) + amount) }));
+  };
+
+  const addProductToBill = (product) => {
+    const quantity = productQuantities[product.id] || 1;
+    setCart((previous) => ({ ...previous, [product.id]: (previous[product.id] || 0) + quantity }));
+    setNotification({ type: "success", message: `${product.name} added to the bill.` });
+  };
+
   const selected = products.filter(p => cart[p.id] > 0);
   const filteredProducts = products.filter((product) => product.name.toLocaleLowerCase().includes(productSearch.trim().toLocaleLowerCase()));
   const filteredOrders = orders.filter((order) => `${order.OrderId || ""} ${order.Owner_Name || ""}`.toLocaleLowerCase().includes(orderSearch.trim().toLocaleLowerCase()));
@@ -124,6 +142,7 @@ function App() {
     if (submitting || !payment || !selected.length) return;
     setSubmitting(true);
     setOrderError("");
+    setNotification(null);
     try {
       const { data } = await api.post("/local-orders", {
         requestId,
@@ -135,8 +154,13 @@ function App() {
       });
       setSavedOrder(data);
       setPage("success");
+      setNotification(payment === "Cash"
+        ? { type: "success", message: "Your order is confirmed!" }
+        : { type: "info", message: `Your order is confirmed! ${payment} payment was not processed (demo only).` });
     } catch (error) {
-      setOrderError(errorText(error));
+      const message = errorText(error);
+      setOrderError(message);
+      setNotification({ type: "error", message });
     } finally {
       setSubmitting(false);
     }
@@ -165,6 +189,7 @@ function App() {
             key={item.id}
             className={`side-link ${page === item.id ? "active" : ""}`}
             aria-current={page === item.id ? "page" : undefined}
+            disabled={submitting}
             onClick={() => navigatePrimary(item.id)}
           >
             <span>{item.icon}</span> {item.label}
@@ -192,7 +217,7 @@ function App() {
             <h5>Welcome to WebNova</h5>
             <p>Billing & Retail Management</p>
           </div>
-          <button className="mobile-menu-button" type="button" aria-label="Open navigation menu" aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen(true)}>⋯</button>
+          <button className="mobile-menu-button" type="button" aria-label="Open navigation menu" aria-expanded={mobileMenuOpen} disabled={submitting} onClick={() => setMobileMenuOpen(true)}>⋯</button>
           <div className="admin-profile">
             <div className="avatar">A</div>
             <span>Admin</span>
@@ -362,6 +387,15 @@ function App() {
                       <div><dt>MRP</dt><dd>₹{product.mrp.toFixed(2)}</dd></div>
                       <div><dt>Offer price</dt><dd className="offer-price">₹{product.price.toFixed(2)}</dd></div>
                     </dl>
+                    <div className="catalogue-purchase">
+                      <div className="catalogue-quantity" aria-label={`Quantity for ${product.name}`}>
+                        <button type="button" aria-label={`Decrease ${product.name} quantity`} onClick={() => adjustProductQuantity(product.id, -1)}>−</button>
+                        <strong aria-live="polite">{productQuantities[product.id] || 1}</strong>
+                        <button type="button" aria-label={`Increase ${product.name} quantity`} onClick={() => adjustProductQuantity(product.id, 1)}>+</button>
+                      </div>
+                      <button className="add-product-button" type="button" onClick={() => addProductToBill(product)}>Add to Bill</button>
+                    </div>
+                    {cart[product.id] > 0 && <small className="catalogue-in-bill">In bill: {cart[product.id]}</small>}
                   </article>
                 ))}
               </div>
@@ -392,12 +426,12 @@ function App() {
                   <table className="orders-table">
                     <thead><tr><th>Order ID</th><th>Customer</th><th>Phone</th><th>Products</th><th>Qty</th><th>Total</th><th>Payment</th><th>Status</th><th>Order date</th></tr></thead>
                     <tbody>{filteredOrders.map((order, index) => <tr key={`${order.OrderId}-${index}`}>
-                      <td className="order-id">{order.OrderId || "—"}</td><td>{order.Owner_Name || "—"}</td><td>{order.Phone_No || "—"}</td><td className="order-items-cell">{order.Items || "—"}</td><td>{order.Quantity ?? "—"}</td><td>₹{Number(order.Price || 0).toFixed(2)}</td><td>{order.Payment_Method || "—"}</td><td><span className="payment-status">{order.Payment_Status || "—"}</span></td><td>{order.Order_Date ? new Date(order.Order_Date).toLocaleString() : "—"}</td>
+                      <td className="order-id">{order.OrderId || "—"}</td><td>{order.Owner_Name || "—"}</td><td>{order.Phone_No || "—"}</td><td className="order-items-cell">{order.Items || "—"}</td><td>{order.Quantity ?? "—"}</td><td>₹{Number(order.Price || 0).toFixed(2)}</td><td>{order.Payment_Method || "—"}</td><td><span className={`payment-status ${String(order.Payment_Status || "").startsWith("Demo Only") ? "is-demo" : ""}`}>{order.Payment_Status || "—"}</span></td><td>{order.Order_Date ? new Date(order.Order_Date).toLocaleString() : "—"}</td>
                     </tr>)}</tbody>
                   </table>
                 </div>
                 <div className="orders-cards">{filteredOrders.map((order, index) => <article className="order-card" key={`${order.OrderId}-card-${index}`}>
-                  <div className="order-card-heading"><strong>{order.OrderId || "—"}</strong><span className="payment-status">{order.Payment_Status || "—"}</span></div>
+                  <div className="order-card-heading"><strong>{order.OrderId || "—"}</strong><span className={`payment-status ${String(order.Payment_Status || "").startsWith("Demo Only") ? "is-demo" : ""}`}>{order.Payment_Status || "—"}</span></div>
                   <div className="order-card-customer"><strong>{order.Owner_Name || "—"}</strong><a href={order.Phone_No ? `tel:${order.Phone_No}` : undefined}>{order.Phone_No || "—"}</a></div>
                   <p className="order-card-items">{order.Items || "—"}</p>
                   <div className="order-card-meta"><span>Qty <strong>{order.Quantity ?? "—"}</strong></span><span>Total <strong>₹{Number(order.Price || 0).toFixed(2)}</strong></span><span>{order.Payment_Method || "—"}</span></div>
@@ -478,6 +512,7 @@ function App() {
                 <button
                   key={option.name}
                   className={`payment-option ${payment === option.name ? "selected" : ""}`}
+                  disabled={submitting}
                   onClick={() => setPayment(option.name)}
                 >
                   <span className="payment-icon">{option.icon}</span>
@@ -496,11 +531,11 @@ function App() {
             </div>
 
             {orderError && <div className="alert alert-danger mt-3" role="alert">{orderError}</div>}
-            <button className="confirm-btn" disabled={!payment || submitting || !selected.length} onClick={confirmOrder}>
-              {submitting ? "Saving order…" : "Confirm Order and Save →"}
+            <button className="confirm-btn" disabled={!payment || submitting || transitioning || !selected.length} onClick={confirmOrder}>
+              {submitting ? "Saving order…" : payment === "Cash" ? "Confirm Order and Save →" : "Save Demo Order →"}
             </button>
             <small className="demo-note">
-              Card and UPI are demo-only records. No real payment will be processed.
+              Card and UPI are demo selections only. No payment will be processed; this saves the order record.
             </small>
           </section>
         )}
@@ -522,12 +557,14 @@ function App() {
               <div><span>Payment status</span><strong>{savedOrder.paymentStatus}</strong></div>
               <div><span>Total</span><strong>₹{Number(savedOrder.price).toFixed(2)}</strong></div>
             </div>
-            {savedOrder.paymentMethod !== "Cash" && <small className="demo-note">Demo payment recorded only. No money was transferred.</small>}
+            {savedOrder.paymentMethod !== "Cash" && <small className="demo-note">No {savedOrder.paymentMethod} payment was processed. This order record was saved in demo mode.</small>}
             <button className="confirm-btn" onClick={() => {
               setCart({});
+              setProductQuantities({});
               setCustomer({ name: "", address: "", phone: "" });
               setSavedOrder(null);
               setOrderError("");
+              setNotification(null);
               setPayment("");
               setRequestId(makeRequestId());
               setPage("billing");
@@ -538,7 +575,8 @@ function App() {
         )}
 
       </main>
-      <LoadingTransition active={transitioning} durationMs={TRANSITION_DURATION_MS} />
+      {notification && <div className={`app-notification ${notification.type}`} role={notification.type === "error" ? "alert" : "status"}>{notification.message}<button type="button" aria-label="Dismiss notification" onClick={() => setNotification(null)}>×</button></div>}
+      <LoadingTransition active={transitioning || submitting} durationMs={TRANSITION_DURATION_MS} />
     </div>
   );
 }

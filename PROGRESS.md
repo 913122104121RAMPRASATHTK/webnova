@@ -55,3 +55,24 @@
 ### Not tested
 - The current workbook has four products, so the catalogue was not exercised with more than four products.
 - Browser rendering of the empty Orders state was not separately exercised; the endpoint's header-only empty response was verified and the page renders the required empty-state text for an empty array.
+
+## Phase 4: Product ordering, order feedback, and scrolling
+
+### Implemented
+- Added per-product quantity controls with a minimum of one to every Products catalogue card. “Add to Bill” adds that chosen count to the existing billing cart and shows the quantity already in the bill.
+- Added the three user-provided rows to the existing `Product_Details` worksheet, preserving its five-column structure and existing products: P005 KitKat (15, 20, 10), P006 Maggy (25, 30, 15), and P007 Pen (15, 20, 10). No new worksheet was created.
+- Reused the hexagon loader during the async order save and show notifications only after the API responds. Errors clear loading and show the backend error. Payment controls and navigation are blocked while the save is running.
+- Card and UPI remain demo selections. The app states that no payment was processed and new Excel rows use `Demo Only - Not Processed`; Cash remains `Pay on Delivery`.
+- Made the main content and sidebar independently vertically scrollable within the viewport, with horizontal overflow clipped. Existing mobile drawer behavior remains in place.
+
+### Validation
+- Temporary workbook copy: appended the three exact product records, read back all values, rejected a duplicate product append, saved a test UPI order with `Demo Only - Not Processed`, and verified duplicate-request retry returns the same Order ID and adds only one row. The temporary file was removed after the check.
+- Project workbook: appended the three requested rows after the temporary-copy test; the workbook service returned seven products and the running Products page showed all seven through the existing API.
+- Browser: verified independent product quantities, minimum quantity of one, Add to Bill quantity totals, and mobile drawer open/close at 500px. A desktop browser view showed the catalogue’s main panel scrolling vertically.
+- Client production build, server JavaScript syntax checks, and `git diff --check` passed.
+- No order was submitted from the browser against the project workbook. Order persistence and duplicate retry were tested on the temporary copy.
+
+### Not tested
+- Exact browser viewport checks at 1440, 1024, 768, 450, 390, and 360px were not individually run. Browser inspection covered the available desktop window and a 500px-wide window; CSS uses responsive layout rules for the remaining widths.
+- Loading/error notification timing was validated by code review and build, not by submitting UI orders. Card/UPI provider processing is not available; the UI clearly labels those choices as demo-only.
+- Forced sidebar overflow with unusually long navigation content was not separately simulated; the sidebar has independent `overflow-y: auto` styling.

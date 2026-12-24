@@ -365,7 +365,7 @@ async function appendOrderLocked(input) {
   const price = Math.round(unroundedPrice * 100) / 100;
   const quantity = items.reduce((sum, item) => sum + item.quantity, 0);
   const orderId = nextOrderId(sheet, columns[0]);
-  const paymentStatus = validated.paymentMethod === 'Cash' ? 'Pay on Delivery' : 'Demo Paid';
+  const paymentStatus = validated.paymentMethod === 'Cash' ? 'Pay on Delivery' : 'Demo Only - Not Processed';
   const orderDate = new Date();
   const values = [
     orderId,
