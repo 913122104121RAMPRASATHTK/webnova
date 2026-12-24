@@ -10,6 +10,14 @@ router.get('/local-products', async (req, res, next) => {
   }
 });
 
+router.get('/local-orders', async (req, res, next) => {
+  try {
+    res.json(await excelDatabase.readOrders());
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.post('/local-orders', async (req, res, next) => {
   try {
     const order = await excelDatabase.appendOrder(req.body);

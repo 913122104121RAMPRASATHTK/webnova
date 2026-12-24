@@ -4,9 +4,11 @@ import { createRoot } from "react-dom/client";
 import "bootstrap/dist/css/bootstrap.min.css";
 import "./styles.css";
 import { api, errorText } from "./api.js";
+import LoadingTransition from "./components/LoadingTransition.jsx";
 
 const makeRequestId = () => globalThis.crypto?.randomUUID?.()
   || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+const TRANSITION_DURATION_MS = 5500;
 
 function App() {
   const [products, setProducts] = useState([]);
@@ -14,12 +16,65 @@ function App() {
   const [productsError, setProductsError] = useState("");
   const [cart, setCart] = useState({});
   const [page, setPage] = useState("billing");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [transitioning, setTransitioning] = useState(false);
+  const [orders, setOrders] = useState([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [ordersError, setOrdersError] = useState("");
+  const [orderSearch, setOrderSearch] = useState("");
+  const [productSearch, setProductSearch] = useState("");
   const [payment, setPayment] = useState("");
   const [customer, setCustomer] = useState({ name: "", address: "", phone: "" });
   const [orderError, setOrderError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [savedOrder, setSavedOrder] = useState(null);
   const [requestId, setRequestId] = useState(makeRequestId);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const closeOnEscape = (event) => { if (event.key === "Escape") setMobileMenuOpen(false); };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [mobileMenuOpen]);
+
+  useEffect(() => {
+    if (!transitioning) return undefined;
+    const timer = window.setTimeout(() => setTransitioning(false), TRANSITION_DURATION_MS);
+    return () => window.clearTimeout(timer);
+  }, [transitioning]);
+
+  useEffect(() => {
+    if (page !== "orders") return undefined;
+    let active = true;
+    setOrdersLoading(true);
+    setOrdersError("");
+    api.get("/local-orders")
+      .then(({ data }) => {
+        if (!Array.isArray(data)) throw new Error("The orders API returned an invalid response.");
+        if (active) setOrders(data);
+      })
+      .catch((error) => { if (active) setOrdersError(errorText(error)); })
+      .finally(() => { if (active) setOrdersLoading(false); });
+    return () => { active = false; };
+  }, [page]);
+
+  const navigatePrimary = (target) => {
+    setMobileMenuOpen(false);
+    if (transitioning || page === target) return;
+    setPage(target);
+    setTransitioning(true);
+  };
+
+  const primaryNavigation = [
+    { id: "billing", label: "Billing", icon: "▦" },
+    { id: "products", label: "Products", icon: "▤" },
+    { id: "orders", label: "Orders", icon: "◷" },
+  ];
 
   useEffect(() => {
     let active = true;
@@ -51,6 +106,8 @@ function App() {
   };
 
   const selected = products.filter(p => cart[p.id] > 0);
+  const filteredProducts = products.filter((product) => product.name.toLocaleLowerCase().includes(productSearch.trim().toLocaleLowerCase()));
+  const filteredOrders = orders.filter((order) => `${order.OrderId || ""} ${order.Owner_Name || ""}`.toLocaleLowerCase().includes(orderSearch.trim().toLocaleLowerCase()));
   const totalItems = selected.reduce((sum, p) => sum + cart[p.id], 0);
   const subtotal = selected.reduce((sum, p) => sum + p.price * cart[p.id], 0);
   const savings = selected.reduce((sum, p) => sum + Math.max(0, p.mrp - p.price) * cart[p.id], 0);
@@ -89,7 +146,8 @@ function App() {
     <div className="webnova">
 
       {/* SIDEBAR */}
-      <aside className="sidebar">
+      {mobileMenuOpen && <button className="mobile-menu-overlay" type="button" aria-label="Close navigation menu" onClick={() => setMobileMenuOpen(false)} />}
+      <aside className={`sidebar ${mobileMenuOpen ? "mobile-drawer is-open" : "mobile-drawer"}`} aria-label="Main navigation">
         <div className="brand">
           <div className="brand-logo">W</div>
           <div>
@@ -98,22 +156,20 @@ function App() {
           </div>
         </div>
 
+        <button className="drawer-close" type="button" aria-label="Close navigation menu" onClick={() => setMobileMenuOpen(false)}>×</button>
+
         <div className="sidebar-section">MAIN MENU</div>
 
-        <button
-          className={`side-link ${page === "billing" ? "active" : ""}`}
-          onClick={() => setPage("billing")}
-        >
-          <span>▦</span> Billing
-        </button>
-
-        <button className="side-link" disabled>
-          <span>▤</span> Products
-        </button>
-
-        <button className="side-link" disabled>
-          <span>◷</span> Orders
-        </button>
+        {primaryNavigation.map((item) => (
+          <button
+            key={item.id}
+            className={`side-link ${page === item.id ? "active" : ""}`}
+            aria-current={page === item.id ? "page" : undefined}
+            onClick={() => navigatePrimary(item.id)}
+          >
+            <span>{item.icon}</span> {item.label}
+          </button>
+        ))}
 
         <button className="side-link" disabled>
           <span>▥</span> Reports
@@ -136,6 +192,7 @@ function App() {
             <h5>Welcome to WebNova</h5>
             <p>Billing & Retail Management</p>
           </div>
+          <button className="mobile-menu-button" type="button" aria-label="Open navigation menu" aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen(true)}>⋯</button>
           <div className="admin-profile">
             <div className="avatar">A</div>
             <span>Admin</span>
@@ -174,7 +231,7 @@ function App() {
                   {productsLoading && <div className="alert alert-info mb-0">Loading products from the local workbook…</div>}
                   {productsError && <div className="alert alert-danger mb-0" role="alert">{productsError}</div>}
                   {!productsLoading && !productsError && products.length === 0 && <div className="empty-cart"><p>No products are listed in Product_Details yet.</p><small>Add products to the workbook and refresh this page.</small></div>}
-                  {!productsLoading && !productsError && products.map(product => (
+                  {!productsLoading && !productsError && products.slice(0, 4).map(product => (
                     <div className="product-glass" key={product.id}>
                       <div className="product-icon" aria-hidden="true">{product.name.charAt(0).toUpperCase()}</div>
                       <div className="product-info">
@@ -194,6 +251,11 @@ function App() {
                     </div>
                   ))}
                 </div>
+                {!productsLoading && !productsError && products.length >= 4 && (
+                  <button className="load-products-button" type="button" onClick={() => navigatePrimary("products")}>
+                    Load More Products →
+                  </button>
+                )}
               </section>
 
               {/* BILL SUMMARY */}
@@ -264,6 +326,86 @@ function App() {
               </aside>
             </div>
           </>
+        )}
+
+        {page === "products" && (
+          <section className="catalogue-page">
+            <div className="page-heading catalogue-heading">
+              <div>
+                <span className="eyebrow">PRODUCT CATALOGUE</span>
+                <h2>Products</h2>
+                <p>Products listed in the local Product_Details worksheet.</p>
+              </div>
+              <button className="back-btn catalogue-back" type="button" onClick={() => navigatePrimary("billing")}>← Back to Billing</button>
+            </div>
+            <div className="catalogue-toolbar">
+              <label className="visually-hidden" htmlFor="product-search">Search by product name</label>
+              <input id="product-search" className="form-control catalogue-search" type="search" placeholder="Search by product name" value={productSearch} onChange={(event) => setProductSearch(event.target.value)} />
+              <span className="product-count">{productsLoading ? "Loading…" : `${products.length} Products`}</span>
+            </div>
+            {productsError && <div className="alert alert-danger" role="alert">{productsError}</div>}
+            {productsLoading ? <div className="catalogue-empty">Loading products…</div> : !productsError && products.length === 0 ? (
+              <div className="catalogue-empty">No products are listed in Product_Details yet.</div>
+            ) : !productsError && filteredProducts.length === 0 ? (
+              <div className="catalogue-empty">No products match your search.</div>
+            ) : (
+              <div className="catalogue-grid">
+                {filteredProducts.map((product) => (
+                  <article className="catalogue-card" key={product.id}>
+                    <div className="catalogue-card-top">
+                      <div className="product-icon" aria-hidden="true">{product.name.charAt(0).toUpperCase()}</div>
+                      <span className="catalogue-id">{product.id}</span>
+                    </div>
+                    <h3>{product.name}</h3>
+                    <dl className="catalogue-prices">
+                      <div><dt>Product price</dt><dd>₹{product.regularPrice.toFixed(2)}</dd></div>
+                      <div><dt>MRP</dt><dd>₹{product.mrp.toFixed(2)}</dd></div>
+                      <div><dt>Offer price</dt><dd className="offer-price">₹{product.price.toFixed(2)}</dd></div>
+                    </dl>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {page === "orders" && (
+          <section className="orders-page">
+            <div className="page-heading catalogue-heading">
+              <div>
+                <span className="eyebrow">ORDER MANAGEMENT</span>
+                <h2>Orders</h2>
+                <p>Order history saved in the local Excel workbook.</p>
+              </div>
+              <span className="product-count orders-count">{ordersLoading ? "Loading…" : `${orders.length} Orders`}</span>
+            </div>
+            <label className="visually-hidden" htmlFor="order-search">Search by order ID or customer name</label>
+            <input id="order-search" className="form-control order-search" type="search" placeholder="Search by order ID or customer name" value={orderSearch} onChange={(event) => setOrderSearch(event.target.value)} />
+            {ordersError && <div className="alert alert-danger mt-3" role="alert">{ordersError}</div>}
+            {ordersLoading ? <div className="catalogue-empty">Loading saved orders…</div> : !ordersError && orders.length === 0 ? (
+              <div className="orders-empty">No orders placed yet.</div>
+            ) : !ordersError && filteredOrders.length === 0 ? (
+              <div className="orders-empty">No orders match your search.</div>
+            ) : !ordersError && (
+              <>
+                <div className="orders-table-wrap">
+                  <table className="orders-table">
+                    <thead><tr><th>Order ID</th><th>Customer</th><th>Phone</th><th>Products</th><th>Qty</th><th>Total</th><th>Payment</th><th>Status</th><th>Order date</th></tr></thead>
+                    <tbody>{filteredOrders.map((order, index) => <tr key={`${order.OrderId}-${index}`}>
+                      <td className="order-id">{order.OrderId || "—"}</td><td>{order.Owner_Name || "—"}</td><td>{order.Phone_No || "—"}</td><td className="order-items-cell">{order.Items || "—"}</td><td>{order.Quantity ?? "—"}</td><td>₹{Number(order.Price || 0).toFixed(2)}</td><td>{order.Payment_Method || "—"}</td><td><span className="payment-status">{order.Payment_Status || "—"}</span></td><td>{order.Order_Date ? new Date(order.Order_Date).toLocaleString() : "—"}</td>
+                    </tr>)}</tbody>
+                  </table>
+                </div>
+                <div className="orders-cards">{filteredOrders.map((order, index) => <article className="order-card" key={`${order.OrderId}-card-${index}`}>
+                  <div className="order-card-heading"><strong>{order.OrderId || "—"}</strong><span className="payment-status">{order.Payment_Status || "—"}</span></div>
+                  <div className="order-card-customer"><strong>{order.Owner_Name || "—"}</strong><a href={order.Phone_No ? `tel:${order.Phone_No}` : undefined}>{order.Phone_No || "—"}</a></div>
+                  <p className="order-card-items">{order.Items || "—"}</p>
+                  <div className="order-card-meta"><span>Qty <strong>{order.Quantity ?? "—"}</strong></span><span>Total <strong>₹{Number(order.Price || 0).toFixed(2)}</strong></span><span>{order.Payment_Method || "—"}</span></div>
+                  <small>{order.Order_Date ? new Date(order.Order_Date).toLocaleString() : "—"}</small>
+                </article>)}</div>
+              </>
+            )}
+          </section>
         )}
 
         {/* CUSTOMER DETAILS */}
@@ -396,6 +538,7 @@ function App() {
         )}
 
       </main>
+      <LoadingTransition active={transitioning} durationMs={TRANSITION_DURATION_MS} />
     </div>
   );
 }

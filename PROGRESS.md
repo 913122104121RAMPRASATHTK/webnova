@@ -34,3 +34,24 @@
 - Duplicate-request protection remains: new request IDs are stored as an invisible note on the OrderId cell; existing JSON-based rows are still recognized.
 - Tested on a temporary workbook copy with two products: Items was exactly `Premium Rice 5Kg, Sugar 1kg`, Quantity remained 3, Price remained 1145, and a retry returned the same order ID without adding another row.
 - The original workbook was not modified.
+
+## Phase 3: Responsive catalogue and Excel order history
+
+### Implemented
+- Kept the existing `main.jsx` billing and checkout flow. Billing now shows up to four workbook products and links to a complete catalogue with product ID, name, product price, MRP, offer price, search, and record count.
+- Added Billing, Products, and Orders navigation. At 500px and below, the sidebar becomes a slide-in drawer with an overlay, close button, and body scroll lock.
+- Added a reusable CSS hexagon trace transition for navigation among Billing, Products, and Orders, with a configurable 5.5-second default and cleaned-up timers.
+- Added `GET /api/local-orders`. It reads visible cells from `Placed_Order`, converts dates and numeric values, skips empty rows, and returns only the ten approved columns. Legacy JSON Items values are reduced to product names. Cell notes and request IDs are not returned.
+- Added a searchable Orders page with a desktop table, mobile order cards, total order count, payment status, and an empty state.
+
+### Validation
+- Client production build passed (`npm run build`). Backend JavaScript syntax checks and `git diff --check` passed.
+- Browser layouts were checked at 1440, 1024, 768, 500, 450, 390, and 360px. The desktop sidebar remained visible above 500px; the mobile drawer opened, closed by X and overlay, and closed after navigation. Catalogue cards, order cards, and the transition fit the mobile viewport.
+- Load More Products opened the catalogue. The catalogue displayed all four current workbook products; searching reduced the results correctly while the total stayed four.
+- The Orders page loaded saved workbook rows. A temporary workbook copy verified `GET /api/local-orders` returns the expected public fields without request metadata; the same endpoint returned an empty array for a header-only order sheet.
+- On a temporary workbook copy, order creation, readable Items, date conversion, and duplicate-request retry were verified. A retry returned the same order and added no duplicate row.
+- The original `Temprovary_Database.xlsx` and `.env` were not modified.
+
+### Not tested
+- The current workbook has four products, so the catalogue was not exercised with more than four products.
+- Browser rendering of the empty Orders state was not separately exercised; the endpoint's header-only empty response was verified and the page renders the required empty-state text for an empty array.

@@ -172,6 +172,51 @@ export async function readProducts() {
   return productsFromWorkbook(workbook);
 }
 
+function readableOrderItems(value) {
+  if (typeof value !== 'string') return value == null ? '' : String(value);
+  try {
+    const parsed = JSON.parse(value);
+    if (Array.isArray(parsed?.items)) {
+      return parsed.items.map((item) => String(item?.productName ?? '').trim()).filter(Boolean).join(', ');
+    }
+  } catch { /* New order rows already contain a readable product-name list. */ }
+  return value;
+}
+
+function orderDateValue(value) {
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString();
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const date = new Date(Date.UTC(1899, 11, 30) + value * 86400000);
+    return Number.isNaN(date.getTime()) ? null : date.toISOString();
+  }
+  return value == null || value === '' ? null : value;
+}
+
+export async function readOrders() {
+  const workbook = await loadWorkbook();
+  const sheet = workbook.getWorksheet('Placed_Order');
+  const columns = orderColumns(sheet);
+  const records = [];
+  for (let rowNumber = 2; rowNumber <= sheet.rowCount; rowNumber += 1) {
+    const row = sheet.getRow(rowNumber);
+    const values = columns.map((column) => valueOf(row.getCell(column)));
+    if (values.every((value) => value == null || value === '')) continue;
+    records.push({
+      OrderId: String(values[0] ?? ''),
+      Owner_Name: String(values[1] ?? ''),
+      Address: String(values[2] ?? ''),
+      Phone_No: String(values[3] ?? ''),
+      Items: readableOrderItems(values[4]),
+      Price: values[5] == null || values[5] === '' ? null : Number(values[5]),
+      Quantity: values[6] == null || values[6] === '' ? null : Number(values[6]),
+      Payment_Status: String(values[7] ?? ''),
+      Payment_Method: String(values[8] ?? ''),
+      Order_Date: orderDateValue(values[9]),
+    });
+  }
+  return records;
+}
+
 function orderColumns(sheet) {
   const columns = headerMap(sheet, 'Placed_Order');
   const names = requiredHeaders.Placed_Order;
@@ -347,4 +392,4 @@ export function appendOrder(input) {
   return result;
 }
 
-export const excelDatabase = Object.freeze({ readProducts, appendOrder });
+export const excelDatabase = Object.freeze({ readProducts, readOrders, appendOrder });
