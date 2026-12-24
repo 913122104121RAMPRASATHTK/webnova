@@ -15,4 +15,4 @@
 - Update `PROGRESS.md`, validate each phase, and commit each completed phase.
 
 ## Current progress
-See `PROGRESS.md`. The requested `SPEC.md` was not found, so requirements are provisional and based on `README.md` and existing source until the user supplies it.
+See `PROGRESS.md`. The current phase requirements come from the user-provided Phase 2 instructions. See `PROGRESS.md` for implementation and test status.
