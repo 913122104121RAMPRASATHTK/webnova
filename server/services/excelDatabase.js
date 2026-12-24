@@ -179,6 +179,12 @@ function orderColumns(sheet) {
 }
 
 function readStoredRequestId(row, columns) {
+  const note = row.getCell(columns[0]).note;
+  const noteText = typeof note === 'string' ? note : '';
+  const prefix = 'WebNova request ID: ';
+  if (noteText.startsWith(prefix)) return noteText.slice(prefix.length);
+
+  // Keep recognizing orders written before Items became a readable name list.
   const raw = valueOf(row.getCell(columns[4]));
   if (typeof raw !== 'string') return null;
   try {
@@ -290,6 +296,7 @@ function appendTableRow(sheet, table, values) {
   const tableEndRow = autoFilterEndRow + (model.totalsRow ? 1 : 0);
   const tableRef = `${match[1]}${firstRow}:${lastColumnName}${tableEndRow}`;
   table.model = { ...model, ref: tableRef, tableRef, autoFilterRef: `${match[1]}${firstRow}:${lastColumnName}${autoFilterEndRow}`, rows };
+  return destinationRow;
 }
 
 async function appendOrderLocked(input) {
@@ -320,7 +327,7 @@ async function appendOrderLocked(input) {
     validated.ownerName,
     validated.address,
     validated.phoneNo,
-    JSON.stringify({ requestId: validated.requestId, items }),
+    items.map((item) => item.productName).join(', '),
     price,
     quantity,
     paymentStatus,
@@ -328,8 +335,8 @@ async function appendOrderLocked(input) {
     orderDate,
   ];
   const table = sheet.getTable('PlacedOrderTable');
-  if (table) appendTableRow(sheet, table, values);
-  else sheet.addRow(values);
+  const savedRowNumber = table ? appendTableRow(sheet, table, values) : sheet.addRow(values).number;
+  sheet.getRow(savedRowNumber).getCell(columns[0]).note = `WebNova request ID: ${validated.requestId}`;
   await writeWorkbook(workbook);
   return { orderId, ownerName: validated.ownerName, address: validated.address, phoneNo: validated.phoneNo, items, price, quantity, paymentStatus, paymentMethod: validated.paymentMethod, orderDate };
 }

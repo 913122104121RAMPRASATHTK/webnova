@@ -27,3 +27,10 @@
 
 ### Dependency note
 - `npm install exceljs` reported 5 dependency vulnerabilities (1 moderate, 2 high, 2 critical). No force audit fix was run.
+## Follow-up: readable Excel Items column
+
+- New `Placed_Order.Items` cells store only product names, joined with `, `.
+- The existing Quantity and Price cells are unchanged.
+- Duplicate-request protection remains: new request IDs are stored as an invisible note on the OrderId cell; existing JSON-based rows are still recognized.
+- Tested on a temporary workbook copy with two products: Items was exactly `Premium Rice 5Kg, Sugar 1kg`, Quantity remained 3, Price remained 1145, and a retry returned the same order ID without adding another row.
+- The original workbook was not modified.
