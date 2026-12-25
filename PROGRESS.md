@@ -76,3 +76,23 @@
 - Exact browser viewport checks at 1440, 1024, 768, 450, 390, and 360px were not individually run. Browser inspection covered the available desktop window and a 500px-wide window; CSS uses responsive layout rules for the remaining widths.
 - Loading/error notification timing was validated by code review and build, not by submitting UI orders. Card/UPI provider processing is not available; the UI clearly labels those choices as demo-only.
 - Forced sidebar overflow with unusually long navigation content was not separately simulated; the sidebar has independent `overflow-y: auto` styling.
+
+## Phase 5: Product navigation, order journey, and quantity limits
+
+### Implemented
+- Added `Move to Billing Page` beside product search. It requires a product to be added to the bill, then shows the existing loading animation before moving to Billing. Cart quantities and customer/payment state remain in the app while navigating.
+- Added the 10-unit per-product maximum to Products, Billing controls, repeated additions to the cart, and the order API. The minimum for a selected cart item stays at one. At 10, plus is disabled and a max label is shown.
+- Added backend quantity validation for individual and repeated product rows, with clear 400-level messages for values above the limit.
+- Reused the existing 5.5-second transition for Billing → Customer, Customer → Payment, and other app navigation. Full-screen transitions and order submission lock background scrolling and clean up their timers.
+- After the backend confirms an order save, the app displays `Your order placed!`, then transitions to Orders. The Orders view fetches from Excel and puts the most recently appended order first.
+
+### Validation
+- Temporary workbook copy: quantity 10 saved; 11 was rejected; repeated rows totaling 11 for one product were rejected; a duplicate request returned the same Order ID with one saved row. The temporary file was removed.
+- Browser: verified the product search field remains, the new navigation button is present, quantities can reach 10 and the plus control disables, and the selected quantity and calculated total carry into Billing. Billing decreases to one and disables minus there.
+- Browser: verified the loading transition to Customer Details, native required-field validation, entry of temporary local-only test details, and the transition to Payment. Card selection remained explicitly demo-only. No browser order was submitted and no test customer data was sent to the backend.
+- Client production build, backend syntax checks, and `git diff --check` passed.
+
+### Not tested
+- The exact requested viewport widths (1440, 1024, 768, 500, 450, 390, and 360px) were not individually checked during Phase 5.
+- A successful or failed order was not submitted through the browser, to avoid writing test orders into the project workbook. Backend save/retry and max-limit cases used a temporary copy; automatic success-to-Orders behavior is covered by the existing Excel order API and was checked in code.
+- Card/UPI provider processing is not implemented; they remain demo-only.

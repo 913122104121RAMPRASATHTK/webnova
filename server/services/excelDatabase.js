@@ -15,6 +15,7 @@ const requiredHeaders = {
   Login_Status: ['UserId', 'Login_Status', 'Last_Login', 'Logout_Time'],
   Placed_Order: ['OrderId', 'Owner_Name', 'Address', 'Phone_No', 'Items', 'Price', 'Quantity', 'Payment_Status', 'Payment_Method', 'Order_Date'],
 };
+const MAX_PRODUCT_QUANTITY = 10;
 let writeQueue = Promise.resolve();
 
 export class ExcelDatabaseError extends Error {
@@ -280,11 +281,13 @@ function validateOrderInput(input) {
   const quantities = new Map();
   for (const item of input.items) {
     const productId = typeof item?.productId === 'string' ? item.productId.trim() : '';
-    if (!productId || !Number.isSafeInteger(item?.quantity) || item.quantity <= 0) {
-      throw new ExcelDatabaseError('Each item needs a product ID and a positive whole-number quantity.', 400, 'INVALID_ORDER');
+    if (!productId || !Number.isSafeInteger(item?.quantity) || item.quantity < 1 || item.quantity > MAX_PRODUCT_QUANTITY) {
+      throw new ExcelDatabaseError(`Each product quantity must be a whole number from 1 to ${MAX_PRODUCT_QUANTITY}.`, 400, 'INVALID_ORDER');
     }
     const combinedQuantity = (quantities.get(productId) || 0) + item.quantity;
-    if (!Number.isSafeInteger(combinedQuantity)) throw new ExcelDatabaseError('Combined product quantity is too large.', 400, 'INVALID_ORDER');
+    if (combinedQuantity > MAX_PRODUCT_QUANTITY) {
+      throw new ExcelDatabaseError(`A product cannot exceed ${MAX_PRODUCT_QUANTITY} units per order, including repeated product rows.`, 400, 'INVALID_ORDER');
+    }
     quantities.set(productId, combinedQuantity);
   }
   return { ownerName, address, phoneNo, requestId, paymentMethod, quantities };

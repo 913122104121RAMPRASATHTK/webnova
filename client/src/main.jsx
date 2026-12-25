@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "bootstrap/dist/css/bootstrap.min.css";
 import "./styles.css";
@@ -9,6 +9,7 @@ import LoadingTransition from "./components/LoadingTransition.jsx";
 const makeRequestId = () => globalThis.crypto?.randomUUID?.()
   || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const TRANSITION_DURATION_MS = 5500;
+const MAX_PRODUCT_QUANTITY = 10;
 
 function App() {
   const [products, setProducts] = useState([]);
@@ -19,6 +20,7 @@ function App() {
   const [page, setPage] = useState("billing");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [transitioning, setTransitioning] = useState(false);
+  const [transitionTarget, setTransitionTarget] = useState(null);
   const [orders, setOrders] = useState([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [ordersError, setOrdersError] = useState("");
@@ -31,6 +33,8 @@ function App() {
   const [savedOrder, setSavedOrder] = useState(null);
   const [requestId, setRequestId] = useState(makeRequestId);
   const [notification, setNotification] = useState(null);
+  const navigationTimer = useRef(null);
+  const mainContentRef = useRef(null);
 
   useEffect(() => {
     if (!notification) return undefined;
@@ -40,21 +44,44 @@ function App() {
 
   useEffect(() => {
     if (!mobileMenuOpen) return undefined;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     const closeOnEscape = (event) => { if (event.key === "Escape") setMobileMenuOpen(false); };
     window.addEventListener("keydown", closeOnEscape);
     return () => {
-      document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", closeOnEscape);
     };
   }, [mobileMenuOpen]);
 
   useEffect(() => {
+    if (!mobileMenuOpen && !transitioning && !submitting) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previousOverflow; };
+  }, [mobileMenuOpen, transitioning, submitting]);
+
+  useEffect(() => {
     if (!transitioning) return undefined;
-    const timer = window.setTimeout(() => setTransitioning(false), TRANSITION_DURATION_MS);
+    const timer = window.setTimeout(() => {
+      if (transitionTarget) {
+        if (mainContentRef.current) mainContentRef.current.scrollTop = 0;
+        setPage(transitionTarget);
+      }
+      setTransitionTarget(null);
+      setTransitioning(false);
+    }, TRANSITION_DURATION_MS);
     return () => window.clearTimeout(timer);
-  }, [transitioning]);
+  }, [transitioning, transitionTarget]);
+
+  useEffect(() => () => window.clearTimeout(navigationTimer.current), []);
+
+  useEffect(() => {
+    if (page !== "success" || !savedOrder || submitting || transitioning) return undefined;
+    navigationTimer.current = window.setTimeout(() => {
+      setNotification(null);
+      setTransitionTarget("orders");
+      setTransitioning(true);
+    }, 1800);
+    return () => window.clearTimeout(navigationTimer.current);
+  }, [page, savedOrder, submitting, transitioning]);
 
   useEffect(() => {
     if (page !== "orders") return undefined;
@@ -64,18 +91,22 @@ function App() {
     api.get("/local-orders")
       .then(({ data }) => {
         if (!Array.isArray(data)) throw new Error("The orders API returned an invalid response.");
-        if (active) setOrders(data);
+        if (active) setOrders(data.slice().reverse());
       })
       .catch((error) => { if (active) setOrdersError(errorText(error)); })
       .finally(() => { if (active) setOrdersLoading(false); });
     return () => { active = false; };
   }, [page]);
 
+  const startTransition = (target) => {
+    if (transitioning || submitting || page === target) return;
+    setTransitionTarget(target);
+    setTransitioning(true);
+  };
+
   const navigatePrimary = (target) => {
     setMobileMenuOpen(false);
-    if (transitioning || submitting || page === target) return;
-    setPage(target);
-    setTransitioning(true);
+    startTransition(target);
   };
 
   const primaryNavigation = [
@@ -106,21 +137,25 @@ function App() {
   const updateQuantity = (id, amount) => {
     setCart(prev => {
       const next = { ...prev };
-      const quantity = (next[id] || 0) + amount;
-      if (quantity <= 0) delete next[id];
-      else next[id] = quantity;
+      const current = next[id] || 0;
+      if (current === 0 && amount < 0) return prev;
+      next[id] = Math.min(MAX_PRODUCT_QUANTITY, Math.max(1, current + amount));
       return next;
     });
   };
 
   const adjustProductQuantity = (id, amount) => {
-    setProductQuantities((previous) => ({ ...previous, [id]: Math.max(1, (previous[id] || 1) + amount) }));
+    setProductQuantities((previous) => ({ ...previous, [id]: Math.min(MAX_PRODUCT_QUANTITY, Math.max(1, (previous[id] || 1) + amount)) }));
   };
 
   const addProductToBill = (product) => {
     const quantity = productQuantities[product.id] || 1;
-    setCart((previous) => ({ ...previous, [product.id]: (previous[product.id] || 0) + quantity }));
-    setNotification({ type: "success", message: `${product.name} added to the bill.` });
+    const previousQuantity = cart[product.id] || 0;
+    const nextQuantity = Math.min(MAX_PRODUCT_QUANTITY, previousQuantity + quantity);
+    setCart((previous) => ({ ...previous, [product.id]: nextQuantity }));
+    setNotification(nextQuantity === MAX_PRODUCT_QUANTITY && previousQuantity + quantity > MAX_PRODUCT_QUANTITY
+      ? { type: "info", message: `${product.name} is limited to ${MAX_PRODUCT_QUANTITY} units per bill.` }
+      : { type: "success", message: `${product.name} added to the bill.` });
   };
 
   const selected = products.filter(p => cart[p.id] > 0);
@@ -133,9 +168,9 @@ function App() {
 
   const handleCustomer = e => {
     e.preventDefault();
-    if (!selected.length) return;
+    if (transitioning || submitting || !selected.length) return;
     setOrderError("");
-    setPage("payment");
+    startTransition("payment");
   };
 
   const confirmOrder = async () => {
@@ -155,8 +190,8 @@ function App() {
       setSavedOrder(data);
       setPage("success");
       setNotification(payment === "Cash"
-        ? { type: "success", message: "Your order is confirmed!" }
-        : { type: "info", message: `Your order is confirmed! ${payment} payment was not processed (demo only).` });
+        ? { type: "success", message: "Your order placed!" }
+        : { type: "info", message: `Your order placed! ${payment} payment was not processed (demo only).` });
     } catch (error) {
       const message = errorText(error);
       setOrderError(message);
@@ -189,7 +224,7 @@ function App() {
             key={item.id}
             className={`side-link ${page === item.id ? "active" : ""}`}
             aria-current={page === item.id ? "page" : undefined}
-            disabled={submitting}
+            disabled={submitting || transitioning}
             onClick={() => navigatePrimary(item.id)}
           >
             <span>{item.icon}</span> {item.label}
@@ -210,14 +245,14 @@ function App() {
       </aside>
 
       {/* MAIN CONTENT */}
-      <main className="main-content">
+      <main className="main-content" ref={mainContentRef}>
 
         <header className="topbar">
           <div>
             <h5>Welcome to WebNova</h5>
             <p>Billing & Retail Management</p>
           </div>
-          <button className="mobile-menu-button" type="button" aria-label="Open navigation menu" aria-expanded={mobileMenuOpen} disabled={submitting} onClick={() => setMobileMenuOpen(true)}>⋯</button>
+          <button className="mobile-menu-button" type="button" aria-label="Open navigation menu" aria-expanded={mobileMenuOpen} disabled={submitting || transitioning} onClick={() => setMobileMenuOpen(true)}>⋯</button>
           <div className="admin-profile">
             <div className="avatar">A</div>
             <span>Admin</span>
@@ -268,16 +303,19 @@ function App() {
                         <small className="d-block text-secondary mt-1">Regular price ₹{product.regularPrice.toFixed(2)}</small>
                         {product.mrp > product.price && <span className="offer-label">Save ₹{(product.mrp - product.price).toFixed(2)}</span>}
                       </div>
-                      <div className="quantity-control">
-                        <button type="button" aria-label={`Decrease ${product.name}`} onClick={() => updateQuantity(product.id, -1)}>−</button>
-                        <strong aria-live="polite">{cart[product.id] || 0}</strong>
-                        <button type="button" aria-label={`Increase ${product.name}`} onClick={() => updateQuantity(product.id, 1)}>+</button>
+                      <div className="quantity-stack">
+                        <div className="quantity-control">
+                          <button type="button" aria-label={`Decrease ${product.name}`} disabled={transitioning || submitting || (cart[product.id] || 0) <= 1} onClick={() => updateQuantity(product.id, -1)}>−</button>
+                          <strong aria-live="polite">{cart[product.id] || 0}</strong>
+                          <button type="button" aria-label={`Increase ${product.name}`} disabled={transitioning || submitting || (cart[product.id] || 0) >= MAX_PRODUCT_QUANTITY} onClick={() => updateQuantity(product.id, 1)}>+</button>
+                        </div>
+                        {(cart[product.id] || 0) >= MAX_PRODUCT_QUANTITY && <small className="quantity-limit-note">Max {MAX_PRODUCT_QUANTITY}</small>}
                       </div>
                     </div>
                   ))}
                 </div>
                 {!productsLoading && !productsError && products.length >= 4 && (
-                  <button className="load-products-button" type="button" onClick={() => navigatePrimary("products")}>
+                  <button className="load-products-button" type="button" disabled={transitioning || submitting} onClick={() => navigatePrimary("products")}>
                     Load More Products →
                   </button>
                 )}
@@ -339,8 +377,8 @@ function App() {
 
                 <button
                   className="confirm-btn"
-                  disabled={totalItems === 0}
-                  onClick={() => setPage("customer")}
+                  disabled={totalItems === 0 || transitioning || submitting}
+                  onClick={() => startTransition("customer")}
                 >
                   Confirm Order <span>→</span>
                 </button>
@@ -364,8 +402,18 @@ function App() {
               <button className="back-btn catalogue-back" type="button" onClick={() => navigatePrimary("billing")}>← Back to Billing</button>
             </div>
             <div className="catalogue-toolbar">
-              <label className="visually-hidden" htmlFor="product-search">Search by product name</label>
-              <input id="product-search" className="form-control catalogue-search" type="search" placeholder="Search by product name" value={productSearch} onChange={(event) => setProductSearch(event.target.value)} />
+              <div className="catalogue-search-action">
+                <label className="visually-hidden" htmlFor="product-search">Search by product name</label>
+                <input id="product-search" className="form-control catalogue-search" type="search" placeholder="Search by product name" value={productSearch} onChange={(event) => setProductSearch(event.target.value)} />
+                <button className="move-to-billing-button" type="button" disabled={transitioning || submitting} onClick={() => {
+                  if (!selected.length) {
+                    setNotification({ type: "error", message: "Add at least one product to the bill first." });
+                    return;
+                  }
+                  setNotification(null);
+                  startTransition("billing");
+                }}>Move to Billing Page →</button>
+              </div>
               <span className="product-count">{productsLoading ? "Loading…" : `${products.length} Products`}</span>
             </div>
             {productsError && <div className="alert alert-danger" role="alert">{productsError}</div>}
@@ -389,12 +437,13 @@ function App() {
                     </dl>
                     <div className="catalogue-purchase">
                       <div className="catalogue-quantity" aria-label={`Quantity for ${product.name}`}>
-                        <button type="button" aria-label={`Decrease ${product.name} quantity`} onClick={() => adjustProductQuantity(product.id, -1)}>−</button>
+                        <button type="button" aria-label={`Decrease ${product.name} quantity`} disabled={(productQuantities[product.id] || 1) <= 1 || transitioning || submitting} onClick={() => adjustProductQuantity(product.id, -1)}>−</button>
                         <strong aria-live="polite">{productQuantities[product.id] || 1}</strong>
-                        <button type="button" aria-label={`Increase ${product.name} quantity`} onClick={() => adjustProductQuantity(product.id, 1)}>+</button>
+                        <button type="button" aria-label={`Increase ${product.name} quantity`} disabled={(productQuantities[product.id] || 1) >= MAX_PRODUCT_QUANTITY || transitioning || submitting} onClick={() => adjustProductQuantity(product.id, 1)}>+</button>
                       </div>
-                      <button className="add-product-button" type="button" onClick={() => addProductToBill(product)}>Add to Bill</button>
+                      <button className="add-product-button" type="button" disabled={transitioning || submitting} onClick={() => addProductToBill(product)}>Add to Bill</button>
                     </div>
+                    {(productQuantities[product.id] || 1) >= MAX_PRODUCT_QUANTITY && <small className="quantity-limit-note">Maximum {MAX_PRODUCT_QUANTITY} selected</small>}
                     {cart[product.id] > 0 && <small className="catalogue-in-bill">In bill: {cart[product.id]}</small>}
                   </article>
                 ))}
@@ -445,7 +494,7 @@ function App() {
         {/* CUSTOMER DETAILS */}
         {page === "customer" && (
           <section className="checkout-card">
-            <button className="back-btn" onClick={() => setPage("billing")}>
+            <button className="back-btn" disabled={transitioning || submitting} onClick={() => startTransition("billing")}>
               ← Back to Billing
             </button>
 
@@ -457,6 +506,7 @@ function App() {
               <label>Customer Name</label>
               <input
                 required
+                maxLength={120}
                 value={customer.name}
                 onChange={e => setCustomer({...customer, name:e.target.value})}
                 placeholder="Enter customer name"
@@ -465,6 +515,7 @@ function App() {
               <label>Address</label>
               <textarea
                 required
+                maxLength={500}
                 value={customer.address}
                 onChange={e => setCustomer({...customer, address:e.target.value})}
                 placeholder="Enter delivery address"
@@ -475,6 +526,7 @@ function App() {
                 required
                 type="tel"
                 pattern="[0-9]{10}"
+                maxLength={10}
                 value={customer.phone}
                 onChange={e => setCustomer({...customer, phone:e.target.value})}
                 placeholder="10-digit mobile number"
@@ -485,7 +537,7 @@ function App() {
                 <strong>₹{total.toFixed(2)}</strong>
               </div>
 
-              <button className="confirm-btn" type="submit">
+              <button className="confirm-btn" type="submit" disabled={transitioning || submitting}>
                 Continue to Payment →
               </button>
             </form>
@@ -495,7 +547,7 @@ function App() {
         {/* PAYMENT */}
         {page === "payment" && (
           <section className="checkout-card">
-            <button className="back-btn" onClick={() => setPage("customer")}>
+            <button className="back-btn" disabled={transitioning || submitting} onClick={() => startTransition("customer")}>
               ← Back
             </button>
 
@@ -512,7 +564,7 @@ function App() {
                 <button
                   key={option.name}
                   className={`payment-option ${payment === option.name ? "selected" : ""}`}
-                  disabled={submitting}
+                  disabled={submitting || transitioning}
                   onClick={() => setPayment(option.name)}
                 >
                   <span className="payment-icon">{option.icon}</span>
@@ -558,7 +610,7 @@ function App() {
               <div><span>Total</span><strong>₹{Number(savedOrder.price).toFixed(2)}</strong></div>
             </div>
             {savedOrder.paymentMethod !== "Cash" && <small className="demo-note">No {savedOrder.paymentMethod} payment was processed. This order record was saved in demo mode.</small>}
-            <button className="confirm-btn" onClick={() => {
+            <button className="confirm-btn" disabled={transitioning || submitting} onClick={() => {
               setCart({});
               setProductQuantities({});
               setCustomer({ name: "", address: "", phone: "" });
@@ -567,7 +619,7 @@ function App() {
               setNotification(null);
               setPayment("");
               setRequestId(makeRequestId());
-              setPage("billing");
+              startTransition("billing");
             }}>
               Create New Bill
             </button>
