@@ -1,4 +1,21 @@
-node_modules
+# Dependencies
+node_modules/
+
+# Environment variables
 .env
-dist
+.env.*
+!.env.example
+
+# Build files
+dist/
+build/
+
+# Local database
 Temprovary_Database.xlsx
+
+# Logs
+*.log
+
+# Operating system
+.DS_Store
+Thumbs.db
